@@ -193,6 +193,8 @@ def dashboard(request):
     available_orders = []
     by_customer = defaultdict(Progress)
     planned, carry = defaultdict(int), defaultdict(int)
+    # Current open balance per diameter, independent of the selected week and client.
+    open_load = defaultdict(int)
     total = Progress()
     for row in records.iterator():
         name = row["part__client__name"] or "Sin cliente"
@@ -201,6 +203,7 @@ def dashboard(request):
         if available:
             order_diameter = diameter(row["part__diameter"].strip() or row["part__sample_base__diameter"])
             available_orders.append((order_diameter, row["part__number"], name, row["remaining_quantity"]))
+            open_load[order_diameter] += row["remaining_quantity"]
         order_start = week_start(row["program"], row["loaded"])
         key = order_start.isoformat() if order_start else "program:" + row["program"]
         qty = row["quantity"]
@@ -242,6 +245,9 @@ def dashboard(request):
     plant_limit = min(installed, config.plant_ceiling) if config.plant_ceiling is not None else installed
     plant = capacity_row("Planta", plant_limit, sum(planned.values()), sum(carry.values()))
     pool = capacity_row("5/16 + 1/4", config.shared_limit, sum(planned[s] for s in SHARED), sum(carry[s] for s in SHARED))
+    current_capacities = [capacity_row(s, limit, open_load[s], 0) for s, limit in config.diameters.items()
+                          if limit is not None and limit > 0]
+    current_pool = capacity_row(SHARED_LABEL, config.shared_limit, sum(open_load[s] for s in SHARED), 0)
     machine_rows = []
     machine_series = []
     diameter_series = []
@@ -339,7 +345,8 @@ def dashboard(request):
         "diameter_series": diameter_series, "diameter_options": diameter_options, "chart_diameter": chart_diameter,
         "machine_other_output": any(row[-1] for row in machine_series),
         "diameter_other_output": any(row[-1] for row in diameter_series),
-        "capacities": rows, "plant": plant, "pool": pool, "installed": installed,
+        "capacities": rows, "plant": plant, "pool": pool,
+        "current_capacities": current_capacities, "current_pool": current_pool, "installed": installed,
         "recent_closes": recent_closes,
         "plant_gap": abs(plant["margin"]), "over_limits": [r["name"] for r in rows if r["over"]],
         "details": Paginator(details, 30).get_page(request.GET.get("page")),

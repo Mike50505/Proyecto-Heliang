@@ -165,3 +165,23 @@ def test_edit_limits_atomic_and_guarded(client, planner):
     assert "Otra persona" in client.post(url, stale).content.decode()
     assert AuditEvent.objects.filter(action="capacity.update").count() == 1
     assert client.get(reverse("capacity-dashboard")).context["plant"]["limit"] == 103680
+
+
+@pytest.mark.django_db
+def test_diameter_capacity_card_shows_current_open_load_for_any_week(client, planner):
+    alpha = Client.objects.create(code="A", name="Alpha")
+    beta = Client.objects.create(code="B", name="Beta")
+    half = Part.objects.create(number="A-1", diameter="1/2", client=alpha)
+    other = Part.objects.create(number="B-1", diameter="1/2", client=beta)
+    ProductionOrder.objects.create(folio="o1", program="2026-W01", part=half, quantity=8000, remaining_quantity=3000)
+    ProductionOrder.objects.create(folio="o2", program="2026-W10", part=other, quantity=4000, remaining_quantity=4000)
+    ProductionOrder.objects.create(folio="o3", program="2026-W02", part=half, quantity=900, remaining_quantity=0,
+                                   status=ProductionOrder.Status.COMPLETE)
+    ProductionOrder.objects.create(folio="o4", program="2026-W02", part=half, quantity=700, remaining_quantity=700,
+                                   status=ProductionOrder.Status.CANCELLED)
+    loads = []
+    for params in ({}, {"week": "2025-12-29"}, {"week": "2026-03-02", "client": alpha.pk}):
+        ctx = client.get(reverse("capacity-dashboard"), params).context
+        row = next(r for r in ctx["current_capacities"] if r["name"] == "1/2")
+        loads.append((row["load"], row["limit"], row["carry"]))
+    assert loads == [(7000, CapacitySettings.objects.get(pk=1).diameters["1/2"], 0)] * 3

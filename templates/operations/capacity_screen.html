@@ -69,15 +69,14 @@
     </section>
     <section class="cap-screen-card cap-diameter-capacity-card">
       <h2>Capacidad por diámetro</h2>
-      <div class="cap-machine-capacity" role="table" aria-label="Carga y límite semanal por diámetro">
+      <small>Saldo abierto cargado hoy · Toda la planta · No cambia con la semana</small>
+      <div class="cap-machine-capacity" role="table" aria-label="Saldo abierto cargado y límite semanal por diámetro">
         <div class="cap-diameter-capacity-head" role="row">
           <span role="columnheader">Diámetro</span><span role="columnheader">Carga</span><span role="columnheader">Límite</span>
         </div>
         <div class="cap-screen-list cap-machine-capacity-list" data-cap-list="diameter-capacity" role="rowgroup" tabindex="0">
-          {% for row in capacities %}
-            {% if row.limit != None and row.limit > 0 %}{% include 'operations/capacity_diameter_row.html' %}{% endif %}
-          {% endfor %}
-          {% if pool.limit != None and pool.limit > 0 %}{% include 'operations/capacity_diameter_row.html' with row=pool %}{% endif %}
+          {% for row in current_capacities %}{% include 'operations/capacity_diameter_row.html' %}{% endfor %}
+          {% if current_pool.limit != None and current_pool.limit > 0 %}{% include 'operations/capacity_diameter_row.html' with row=current_pool %}{% endif %}
         </div>
       </div>
     </section>
