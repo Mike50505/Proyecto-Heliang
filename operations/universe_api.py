@@ -13,7 +13,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from .models import AuditEvent, Client, Part, UniverseSyncState
+from .models import AuditEvent, Client, Part, ProductionOrder, UniverseSyncState
+from .order_catalog import central_weight_in_kg, snapshot_for_order
 
 
 class UniverseAPIError(Exception):
@@ -170,6 +171,11 @@ def validate_parts(parts, include_samples):
 
 def apply_catalog(parts, bootstrap, cursor, state, user=None):
     validate_parts(parts, bootstrap['include_samples'])
+    # Freeze any pre-integration orders once before catalog data can change.
+    for order in ProductionOrder.objects.select_for_update(of=('self',)).filter(
+            catalog_snapshot={}).select_related('part__client'):
+        ProductionOrder.objects.filter(pk=order.pk).update(
+            catalog_snapshot=snapshot_for_order(order.part, preserve_display=True))
     local = list(Part.objects.select_for_update().filter(sample_base__isnull=True))
     by_code, by_id = {}, {}
     for part in local:
@@ -197,25 +203,19 @@ def apply_catalog(parts, bootstrap, cursor, state, user=None):
             client_cache[name] = client
         client = client_cache[name]
         available = payload['active']
-        weight = Decimal(str(payload['weight'])) if payload.get('weight') is not None else None
-        # New Universo Ramos responses declare the unit for each part. Older
-        # responses can still use the explicitly configured legacy unit.
-        weight_unit = payload.get('weight_unit') if 'weight_unit' in payload else settings.UR_WEIGHT_UNIT
-        if weight_unit == 'g' and weight is not None:
-            weight = (weight / Decimal('1000')).quantize(Decimal('0.000001'))
-        elif weight_unit not in ('kg', 'g'):
-            # The API explicitly does not infer weight units. Keep raw weight in
-            # central_payload; never treat an unconfirmed unit as kilograms.
-            if part and part.local_catalog_snapshot:
-                previous = part.local_catalog_snapshot.get('unit_weight_kg')
-                weight = Decimal(previous) if previous is not None else None
-            else:
-                weight = part.unit_weight_kg if part else None
+        diameter = payload.get('diameter', '').strip()
+        weight = central_weight_in_kg(payload)
+        if weight is None and part is not None:
+            # An unknown central unit must not erase a prior confirmed value;
+            # the raw central value remains available in central_payload.
+            previous = (part.local_catalog_snapshot.get('unit_weight_kg')
+                        if part.local_catalog_snapshot else None)
+            weight = Decimal(previous) if previous is not None else part.unit_weight_kg
         if part is None:
             # Do not recreate a historical alias under a new central UUID.
             if Part.objects.filter(number=code).exists():
                 raise UniverseAPIError('Un número central coincide con un alias histórico. Revisa la equivalencia.')
-            part = Part.objects.create(number=code, client=client, diameter=payload.get('diameter', ''),
+            part = Part.objects.create(number=code, client=client, diameter=diameter,
                 unit_weight_kg=weight, in_universe_ramos=available, universe_added_at=now,
                 central_id=key, central_payload=payload, catalog_available=available)
             created += 1
@@ -232,7 +232,7 @@ def apply_catalog(parts, bootstrap, cursor, state, user=None):
                     Part.objects.create(number=old_number, client_id=part.client_id,
                         diameter=part.diameter, unit_weight_kg=part.unit_weight_kg,
                         sample_base=part, catalog_available=False)
-            fields = dict(number=code, client_id=client.pk, diameter=payload.get('diameter', ''),
+            fields = dict(number=code, client_id=client.pk, diameter=diameter,
                 unit_weight_kg=weight, central_id=UUID(key), central_payload=payload,
                 local_catalog_snapshot=snapshot, catalog_available=available, in_universe_ramos=available)
             if any(getattr(part, field) != value for field, value in fields.items()):
@@ -254,6 +254,7 @@ def apply_catalog(parts, bootstrap, cursor, state, user=None):
     if created or changed:
         AuditEvent.objects.create(user=user, action='SYNC_UNIVERSE_RAMOS', entity='Part',
             data={'source': state.source_url, 'created': created, 'updated': changed,
+                  'catalog_policy': 'central_only',
                   'available': state.part_count, 'policy_version': state.policy_version})
     return {'created': created, 'updated': changed, 'available': state.part_count}
 

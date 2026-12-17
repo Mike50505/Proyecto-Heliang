@@ -52,15 +52,8 @@ class ThrottledAuthenticationForm(AuthenticationForm):
 
 class OrderChoiceField(forms.ModelChoiceField):
     def label_from_instance(self, obj):
-        diameter = (f" · diámetro {format_diameter_fraction(obj.part.diameter)}"
-                    if obj.part.diameter else "")
-        return (f"{obj.folio} · {obj.program} · {obj.part_display}{diameter}"
-                f" · saldo {format(obj.remaining_quantity.normalize(), 'f')}")
-
-
-    def label_from_instance(self, obj):
-        diameter = (f" · diámetro {format_diameter_fraction(obj.part.diameter)}"
-                    if obj.part.diameter else "")
+        diameter = (f" · diámetro {format_diameter_fraction(obj.catalog_part.diameter)}"
+                    if obj.catalog_part.diameter else "")
         priority = f"PRIORIDAD {obj.priority:02d} · " if obj.priority else ""
         return f"{priority}{obj.folio} · {obj.program} · {obj.part_display}{diameter} · saldo {format(obj.remaining_quantity.normalize(), 'f')}"
 

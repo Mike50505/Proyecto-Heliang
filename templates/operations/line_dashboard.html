@@ -79,7 +79,7 @@
       <section class="screen-panel queue" data-tv-pages="queue" data-tv-items="tbody tr">
         <div class="panel-title"><h2>Próximos programas</h2><span>{{ open_count }} pendientes</span></div>
         <div class="line-queue-viewport" data-tv-viewport><table><thead><tr><th>Programa</th><th>Parte</th><th>Cliente</th><th>Saldo</th><th>Entrega</th></tr></thead><tbody>
-          {% for row in open_orders %}<tr><td><b>{{ row.program }}</b><small>{{ row.folio }}</small></td><td>{{ row.part_display }}</td><td>{{ row.part.client.name|default:'—' }}</td><td><strong>{{ row.remaining_quantity|floatformat:"-2" }}</strong></td><td>{{ row.required_date|date:'d/m'|default:'—' }}</td></tr>{% empty %}<tr><td colspan="5">Sin programas pendientes</td></tr>{% endfor %}
+          {% for row in open_orders %}<tr><td><b>{{ row.program }}</b><small>{{ row.folio }}</small></td><td>{{ row.part_display }}</td><td>{{ row.catalog_part.client.name|default:'—' }}</td><td><strong>{{ row.remaining_quantity|floatformat:"-2" }}</strong></td><td>{{ row.required_date|date:'d/m'|default:'—' }}</td></tr>{% empty %}<tr><td colspan="5">Sin programas pendientes</td></tr>{% endfor %}
         </tbody></table></div>
         {% include 'includes/tv_pages.html' with label='programas' %}
       </section>

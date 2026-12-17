@@ -153,6 +153,30 @@ Cliente, diámetro, peso y unidad por pieza provienen de la API. En Universo Ram
 
 Cada sincronización reconstruye la selección permitida, reproduce los cambios desde el cursor de bootstrap y confirma toda la actualización en una transacción. Un cambio de política reinicia la descarga, y un error conserva la caché anterior. No se requieren conexiones a la API para consultar ni cerrar producción. No se almacenan claves en la base de datos ni se muestran en pantalla o registros.
 
+### Visibilidad provisional de muestras históricas
+
+Antes de activar la integración central, `config/sample_catalog_visibility.json` registra en `parts` los números con sufijo `(MUESTRAS)` cuyo código base se comprobó en el Universo Ramos local de Heiliang (`Part.in_universe_ramos=True`). Esa regla solo se aplica si la contraparte local normal sigue presente; una coincidencia en la app central o una pieza local fuera del Universo no basta. Como excepción explícita aprobada por el usuario, `approved_same_client_duplicates` incluye cinco muestras DAIKIN cuyo código normal ya existe fuera del Universo local. Cada excepción exige que ambos registros existan y sigan perteneciendo al mismo cliente indicado en `client_code`; si eso cambia, la muestra vuelve a aparecer. No se incluyen automáticamente otros duplicados.
+
+El filtro se aplica a listas, búsquedas, filtros y contadores del catálogo, incluida la opción de ver todos los números. No cambia números, clientes, pesos, identificadores ni registros de producción o inventario. Los reportes históricos siguen consultando las mismas piezas. `TOTALES` permanece visible. Las 27 muestras restantes sin duplicado se renombraron por separado conservando sus IDs y auditando su procedencia; entre ellas, `82-102088-19` sigue visible.
+
+Esta lista es una revisión puntual, no una sincronización automática. Para revertirla se retiran entradas del archivo y se vuelve a desplegar la aplicación. La lista no restringe consultas históricas ni entradas manuales de órdenes; los cambios de comportamiento de muestras y la integración completa se revisan por separado.
+
+
+
+### Catálogo central con historial protegido (2026-10-20)
+
+La conexión por API usa `UR_BASE_URL` y `UR_API_KEY` del `.env` privado. `universe-sync` sincroniza cada cinco minutos y el botón «Sincronizar ahora» permite actualizar manualmente. La app usa la última copia válida cuando la API no está disponible. Las altas, cambios e importaciones de catálogo se administran en Universo Ramos; las piezas retiradas y los alias históricos no se eliminan.
+
+Antes de las migraciones de muestras se añade `ProductionOrder.catalog_snapshot`: congela el número mostrado, cliente (incluido ID externo), diámetro y peso en kg de cada orden anterior. Las órdenes nuevas congelan su propio catálogo al crearse. Reportes, exportaciones, filtros por cliente, prioridades por diámetro y cierres de órdenes reanudadas usan esos datos, no los metadatos actuales de la pieza compartida. Las cantidades, saldos, folios y relaciones de producción no se recalculan. Un cambio explícito de pieza en una orden sin producción o de su marca de muestra actualiza únicamente la información autorizada de esa orden.
+
+Los vínculos se establecen por número normalizado y UUID central, nunca por diámetro solamente. Por elección del usuario, el catálogo y las órdenes nuevas usan exclusivamente Universo Ramos: los campos vacíos y clientes PENDIENTE no se completan con datos locales. El peso también proviene exclusivamente del payload central y su unidad por pieza (kg o g). `UR_WEIGHT_UNIT` solo es compatibilidad con APIs antiguas que no entregan esa unidad; un campo vacío de la API nueva deja el cálculo pendiente. No se usa el peso local ni se registra cero por ausencia de información. Las órdenes anteriores conservan íntegra su instantánea y su regla de cálculo original.
+
+Las órdenes nuevas guardan `catalog_policy=central_only` y la procedencia del peso. Si una orden de esta política aún no tiene peso y no tiene cierres, al cerrar se puede resolver ese dato una sola vez desde el mismo UUID central, tras completar/confirmar la fuente. La resolución se audita. Los pesos ya conocidos y los históricos nunca se actualizan automáticamente. Las copias locales anteriores se conservan internamente para consulta, pero no se usan como complemento del catálogo.
+
+En modo central se muestran las piezas centrales disponibles más `TOTALES`, conservado solo para consulta. Los 67 registros históricos ocultos siguen existiendo y sus FKs no se mueven. `48TM004286` se conserva internamente, sin vincularlo a `48TM004286B` porque esa equivalencia no fue confirmada. La migración de ese alias exige un evento explícito `CONFIRM_PART_ALIAS`; no basta la semejanza del código. La procedencia de las 27 muestras ya renombradas se recupera desde la auditoría y solo marca las órdenes enumeradas en esos eventos, no órdenes normales posteriores.
+
+La sección de visibilidad provisional anterior describe el modo local, antes de habilitar la conexión. Los campos centrales y la nueva columna histórica son aditivos: no restaurar una copia antigua sobre producción para revertir un filtro o una conexión, porque se perdería actividad posterior.
+
 ## Módulos operativos
 
 - Inventario por número de parte, programa y proceso.

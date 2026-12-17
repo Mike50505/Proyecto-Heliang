@@ -18,7 +18,7 @@ from django.views.decorators.http import require_http_methods
 
 from .access import module_required
 from .formatting import diameter_category, diameter_category_sort_key
-from .models import AuditEvent, CapacitySettings, ProductionClose, ProductionOrder
+from .models import AuditEvent, CapacitySettings, ProductionClose, ProductionOrder, ProductionOrderQuerySet
 
 
 WEEK = re.compile(r"(?:(\d{4})[ -]?)?(?:SEMANA|SEM|WK|W|S)?\s*0?(\d{1,2})(?:[ /-]+(\d{4}))?", re.I)
@@ -124,9 +124,9 @@ def configured_machine_code(code, config):
 def physical_output(closes):
     """Group operational-day production by original order and recorded shift."""
     order_path = "work_item__order__"
-    fields = ("folio", "program", "part__number", "part__client_id", "part__client__name", "part__diameter")
     return closes.values_list(
-        "work_date", *(order_path + field for field in fields), "shift"
+        "work_date", order_path + "folio", order_path + "program",
+        "catalog_number", "catalog_client_id", "catalog_client_name", "catalog_diameter", "shift"
     ).annotate(qty=Sum("quantity")).order_by("-work_date", order_path + "folio", "shift")
 
 
@@ -138,11 +138,11 @@ def dashboard(request):
     snapshot_at = timezone.now()
     today = timezone.localdate(snapshot_at)
     current = today - timedelta(days=today.weekday())
-    orders = ProductionOrder.objects.exclude(status=ProductionOrder.Status.CANCELLED)
+    orders = ProductionOrder.objects.with_catalog_metadata().exclude(status=ProductionOrder.Status.CANCELLED)
     periods = {current.isoformat(): (current, week_label(current))}
     # A legacy program may contain only S35. Anchor its year to the load date.
     program_dates = orders.annotate(loaded=TruncDate("created_at")).values_list(
-        "program", "loaded", "part__client_id", "part__client__name").distinct()
+        "program", "loaded", "catalog_client_id", "catalog_client_name").distinct()
     clients_by_period = defaultdict(dict)
     for program, loaded, cid, customer in program_dates:
         start = week_start(program, loaded)
@@ -164,6 +164,8 @@ def dashboard(request):
     runs = operational_closes(ProductionClose.objects.filter(closed_at__lt=cutoff)).filter(
         work_date__gte=start, work_date__lt=start + timedelta(days=7)
     ) if start else ProductionClose.objects.none()
+    if start:
+        runs = runs.annotate(**ProductionOrderQuerySet.catalog_metadata_expressions("work_item__order__"))
     actual_by_diameter = defaultdict(Counter)
     produced_by_customer = Counter()
     closed_details = []
@@ -175,15 +177,15 @@ def dashboard(request):
         sums["prior"] = Sum("work_items__closes__quantity", filter=Q(**{close_date + "__lt": min(midnight(start), cutoff)}))
     records = orders.annotate(loaded=TruncDate("created_at")).values(
         "id", "program", "loaded", "quantity", "status", "remaining_quantity", "folio",
-        "part__number", "part__client_id", "part__client__name", "part__diameter",
+        "catalog_number", "catalog_client_id", "catalog_client_name", "catalog_diameter",
         "part__sample_base__diameter",
-    ).annotate(**sums).order_by("part__client__name", "part__number", "id")
+    ).annotate(**sums).order_by("catalog_client_name", "catalog_number", "id")
     client = request.GET.get("client", "")
     clients = clients_by_period[selected]
     if start:
         # Include customers who closed an older order during this week.
         physical_clients = runs.order_by().values_list(
-            "work_item__order__part__client_id", "work_item__order__part__client__name"
+            "catalog_client_id", "catalog_client_name"
         ).distinct()
         for cid, name in physical_clients:
             clients[str(cid or "none")] = name or "Sin cliente"
@@ -197,12 +199,12 @@ def dashboard(request):
     open_load = defaultdict(int)
     total = Progress()
     for row in records.iterator():
-        name = row["part__client__name"] or "Sin cliente"
-        size = diameter(row["part__diameter"])
+        name = row["catalog_client_name"] or "Sin cliente"
+        size = diameter(row["catalog_diameter"])
         available = row["status"] == ProductionOrder.Status.OPEN and row["remaining_quantity"] > 0
         if available:
-            order_diameter = diameter(row["part__diameter"].strip() or row["part__sample_base__diameter"])
-            available_orders.append((order_diameter, row["part__number"], name, row["remaining_quantity"]))
+            order_diameter = diameter((row["catalog_diameter"] or "").strip() or row["part__sample_base__diameter"])
+            available_orders.append((order_diameter, row["catalog_number"], name, row["remaining_quantity"]))
             open_load[order_diameter] += row["remaining_quantity"]
         order_start = week_start(row["program"], row["loaded"])
         key = order_start.isoformat() if order_start else "program:" + row["program"]
@@ -216,13 +218,13 @@ def dashboard(request):
         if row["status"] == ProductionOrder.Status.COMPLETE:
             done = max(done, qty)
         planned[size] += qty
-        cid = str(row["part__client_id"] or "none")
+        cid = str(row["catalog_client_id"] or "none")
         clients[cid] = name
         if client and cid != client:
             continue
         for group in (total, by_customer[cid]):
             group.add(qty, done, available)
-        details.append((row["folio"], row["part__number"], name, size, qty, done, max(0, qty - done)))
+        details.append((row["folio"], row["catalog_number"], name, size, qty, done, max(0, qty - done)))
     if start:
         for work_date, folio, program, part, cid, name, size, shift_label, quantity in physical_output(runs):
             size = diameter(size)

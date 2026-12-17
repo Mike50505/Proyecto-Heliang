@@ -7,6 +7,13 @@ def link_corrected_carrier_part(apps, schema_editor):
     Audit = apps.get_model('operations', 'AuditEvent')
     database = schema_editor.connection.alias
     parts = Part.objects.using(database)
+    # Similar codes are not proof of equivalence. Link this alias only after
+    # the explicit user confirmation recorded in the audit log.
+    confirmation = Audit.objects.using(database).filter(
+        action='CONFIRM_PART_ALIAS', entity='Part',
+        data__number='48TM004286', data__original_number='48TM004286B').exists()
+    if not confirmation:
+        return
     original = parts.filter(number='48TM004286B', sample_base__isnull=True).first()
     duplicate = parts.filter(number='48TM004286').first()
     # Other installations may not have both records. Never create a new part here.

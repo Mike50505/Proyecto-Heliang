@@ -10,3 +10,7 @@ staticfiles
 *.xlsx
 *.dump
 *.sql
+backups/
+mantenimiento/
+tikets/
+compose.yaml.bak*

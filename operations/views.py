@@ -25,6 +25,7 @@ from openpyxl.utils.datetime import to_excel
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.utils.exceptions import InvalidFileException
 from .access import access_for, module_required
+from .catalog_visibility import visible_catalog_parts
 from .forms import (BulkProgramForm, CloseProductionForm, DeleteProductionCloseForm, ReleaseProductionForm, ProcessMovementForm,
                     ProductionOrderEditForm, ProgramOrderForm, StartProductionForm,
                     SurplusMovementForm, UniverseImportForm, UniverseNewPartsForm, UniversePartForm)
@@ -62,7 +63,7 @@ def dashboards(request):
 
 def _orders_matching_list_filters(request, limit=500):
     """Return orders in the same order as the list, with its active filters."""
-    orders = ProductionOrder.objects.select_related("part", "part__client", "part__sample_base")
+    orders = ProductionOrder.objects.with_catalog_metadata().select_related("part", "part__client", "part__sample_base")
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "").strip()
     client_filter = request.GET.get("client", "").strip()
@@ -74,10 +75,10 @@ def _orders_matching_list_filters(request, limit=500):
     if query:
         orders = orders.filter(
             Q(folio__icontains=query) | Q(program__icontains=query) |
-            Q(part__number__icontains=query) | Q(part__client__name__icontains=query)
+            Q(catalog_number__icontains=query) | Q(catalog_client_name__icontains=query)
         )
     if client_filter.isdecimal():
-        orders = orders.filter(part__client_id=client_filter)
+        orders = orders.filter(catalog_client_id=client_filter)
     else:
         client_filter = ""
     valid_statuses = {value for value, _ in ProductionOrder.Status.choices}
@@ -92,7 +93,7 @@ def _orders_matching_list_filters(request, limit=500):
     if priority_only:
         visible_orders = list(orders.filter(priority__isnull=False))
         for order in visible_orders:
-            order.diameter_group = diameter_category(order.part.diameter)
+            order.diameter_group = diameter_category(order.catalog_part.diameter)
         visible_orders.sort(key=lambda order: (
             diameter_category_sort_key(order.diameter_group),
             order.priority, order.required_date or date.max, order.created_at, order.pk,
@@ -134,7 +135,7 @@ def order_list(request):
         "orders": visible_orders, **filters,
         "status_choices": ProductionOrder.Status.choices,
         "clients": Client.objects.filter(
-            pk__in=ProductionOrder.objects.values("part__client_id")
+            pk__in=ProductionOrder.objects.with_catalog_metadata().values("catalog_client_id")
         ).order_by("name", "pk"),
     })
 
@@ -163,7 +164,7 @@ def download_filtered_orders(request):
             position, spreadsheet_safe(order.folio),
             order.diameter_priority if priority_only else order.priority,
             spreadsheet_safe(order.program),
-            spreadsheet_safe(order.part.client.name if order.part.client else ""),
+            spreadsheet_safe(order.catalog_part.client.name if order.catalog_part.client else ""),
             spreadsheet_safe(order.part_display),
         ]
         if priority_only:
@@ -420,12 +421,12 @@ def download_program_template(request):
 @login_required
 @module_required("program_loading")
 def download_completed_programs(request):
-    orders = ProductionOrder.objects.filter(
+    orders = ProductionOrder.objects.with_catalog_metadata().filter(
         status=ProductionOrder.Status.COMPLETE
     ).select_related("part", "part__client", "part__sample_base").annotate(
         completed_quantity=Sum("work_items__closes__quantity"),
         last_close=Max("work_items__closes__closed_at"),
-    ).order_by("program", "part__client__name", "part__number")[:10000]
+    ).order_by("program", "catalog_client_name", "catalog_number")[:10000]
 
     workbook = Workbook()
     sheet = workbook.active
@@ -443,7 +444,7 @@ def download_completed_programs(request):
         cell.alignment = Alignment(horizontal="center")
 
     for order in orders:
-        client = order.part.client
+        client = order.catalog_part.client
         completed = order.completed_quantity
         if completed is None:
             completed = order.quantity - order.remaining_quantity
@@ -776,17 +777,19 @@ def universe(request):
     diameter_filter = request.GET.get("diameter", "").strip()
     client_filter = request.GET.get("client", "").strip()
     uploaded_on = _valid_date(request.GET.get("uploaded_on", ""))
-    visible_parts = Part.objects.filter(sample_base__isnull=True)
-    if central_state:
-        visible_parts = visible_parts.filter(central_id__isnull=False, catalog_available=True)
-    all_parts = visible_parts if show_all_parts else visible_parts.filter(in_universe_ramos=True)
+    visible_parts = visible_catalog_parts()
+    all_parts = visible_parts if (show_all_parts or central_state) else visible_parts.filter(in_universe_ramos=True)
     parts = all_parts.select_related("client").order_by(
         F("universe_added_at").asc(nulls_last=True), "id")
     if query:
         parts = parts.filter(Q(number__icontains=query) | Q(diameter__icontains=query) |
                              Q(client__name__icontains=query))
     if diameter_filter:
-        parts = parts.filter(diameter__icontains=diameter_filter)
+        # The API sends decimals while the selector displays fractions.
+        # Match the same diameter category, not a substring of its raw text.
+        diameter_ids = [part.pk for part in all_parts.only('id', 'diameter')
+                        if diameter_category(part.diameter) == diameter_category(diameter_filter)]
+        parts = parts.filter(pk__in=diameter_ids)
     if client_filter:
         parts = parts.filter(client__name__icontains=client_filter)
     if uploaded_on:
@@ -796,7 +799,6 @@ def universe(request):
     clients = sorted({part.client.name for part in catalog_parts if part.client}, key=str.casefold)
     return render(request, "operations/universe.html", {
         "central_state": central_state, "central_url": settings.UR_BASE_URL,
-        "central_weight_unit": settings.UR_WEIGHT_UNIT,
         "part_form": part_form, "import_form": import_form,
         "new_parts_form": new_parts_form, "parts": parts, "query": query,
         "diameter_filter": diameter_filter, "client_filter": client_filter,
@@ -1094,27 +1096,29 @@ def heliang(request):
             messages.success(request, f"Producción {work.folio} reanudada en {work.machine.code}.")
             return redirect("heliang")
     order_clients = Client.objects.filter(
-        pk__in=ProductionOrder.objects.filter(status=ProductionOrder.Status.OPEN).values("part__client_id")
+        pk__in=ProductionOrder.objects.with_catalog_metadata().filter(status=ProductionOrder.Status.OPEN).values("catalog_client_id")
     ).order_by("name", "pk")
     work_clients = Client.objects.filter(
-        pk__in=WorkInProcess.objects.filter(status=WorkInProcess.Status.ACTIVE).values("order__part__client_id")
+        pk__in=ProductionOrder.objects.with_catalog_metadata().filter(
+            pk__in=WorkInProcess.objects.filter(status=WorkInProcess.Status.ACTIVE).values('order_id')
+        ).values('catalog_client_id')
     ).order_by("name", "pk")
     order_client_filter = request.GET.get("order_client", "").strip()
     order_diameter_filter = request.GET.get("order_diameter", "").strip()
     work_client_filter = request.GET.get("work_client", "").strip()
-    open_orders_query = ProductionOrder.objects.filter(status=ProductionOrder.Status.OPEN).select_related(
+    open_orders_query = ProductionOrder.objects.with_catalog_metadata().filter(status=ProductionOrder.Status.OPEN).select_related(
         "part", "part__client", "part__sample_base").annotate(
             priority_sort=Case(When(priority__isnull=True, then=Value(2147483647)),
                                default="priority", output_field=IntegerField())
         ).order_by("priority_sort", "required_date", "created_at")
     if order_client_filter.isdecimal():
-        open_orders_query = open_orders_query.filter(part__client_id=order_client_filter)
+        open_orders_query = open_orders_query.filter(catalog_client_id=order_client_filter)
     else:
         order_client_filter = ""
     available_orders_query = open_orders_query
     diameter_counts = {}
     diameter_raw_values = {}
-    for raw_diameter in available_orders_query.values_list("part__diameter", flat=True):
+    for raw_diameter in available_orders_query.values_list("catalog_diameter", flat=True):
         category = diameter_category(raw_diameter)
         diameter_counts[category] = diameter_counts.get(category, 0) + 1
         diameter_raw_values.setdefault(category, set()).add(raw_diameter)
@@ -1126,24 +1130,24 @@ def heliang(request):
     ]
     if order_diameter_filter in diameter_raw_values:
         available_orders_query = available_orders_query.filter(
-            part__diameter__in=diameter_raw_values[order_diameter_filter]
+            catalog_diameter__in=diameter_raw_values[order_diameter_filter]
         )
     else:
         order_diameter_filter = ""
     priority_orders = list(open_orders_query.filter(priority__isnull=False)[:100])
     priority_orders.sort(key=lambda order: (
-        diameter_category_sort_key(diameter_category(order.part.diameter)),
+        diameter_category_sort_key(diameter_category(order.catalog_part.diameter)),
         order.priority, order.required_date or date.max, order.created_at,
     ))
     diameter_totals = {}
     for order in priority_orders:
-        group = diameter_category(order.part.diameter)
+        group = diameter_category(order.catalog_part.diameter)
         diameter_totals[group] = diameter_totals.get(group, 0) + 1
     diameter_positions = {}
     previous_group = None
     group_index = -1
     for order in priority_orders:
-        order.diameter_group = diameter_category(order.part.diameter)
+        order.diameter_group = diameter_category(order.catalog_part.diameter)
         order.starts_diameter_group = order.diameter_group != previous_group
         if order.starts_diameter_group:
             group_index += 1
@@ -1154,17 +1158,18 @@ def heliang(request):
         previous_group = order.diameter_group
     open_orders = list(available_orders_query[:100])
     for order in open_orders:
-        order.part.diameter = format_diameter_fraction(order.part.diameter)
+        order.catalog_part.diameter = format_diameter_fraction(order.catalog_part.diameter)
     all_active_items = WorkInProcess.objects.filter(status=WorkInProcess.Status.ACTIVE).select_related(
         "order__part__client", "machine", "started_by").order_by("started_at")
     occupied_ids = set(all_active_items.values_list("machine_id", flat=True))
     active_items = all_active_items
     if work_client_filter.isdecimal():
-        active_items = active_items.filter(order__part__client_id=work_client_filter)
+        active_items = active_items.filter(order_id__in=ProductionOrder.objects.with_catalog_metadata().filter(
+            catalog_client_id=work_client_filter).values('pk'))
     else:
         work_client_filter = ""
     for work in active_items:
-        work.order.part.diameter = format_diameter_fraction(work.order.part.diameter)
+        work.order.catalog_part.diameter = format_diameter_fraction(work.order.catalog_part.diameter)
     recent_closes = ProductionClose.objects.select_related(
         "work_item__order__part", "work_item__machine", "closed_by").order_by("-closed_at")[:30]
     machines = Machine.objects.filter(active=True).select_related("process").order_by("code")
@@ -1173,7 +1178,7 @@ def heliang(request):
     return render(request, "operations/heliang.html", {
         "start_form": start_form, "close_form": close_form, "open_orders": open_orders,
         "priority_orders": priority_orders,
-        "priority_keys": list(ProductionOrder.objects.filter(priority__isnull=False).values_list("program", "part__number")),
+        "priority_keys": [(o.program, o.catalog_part.number) for o in ProductionOrder.objects.filter(priority__isnull=False).select_related('part')],
         "order_balances": {str(order.pk): str(order.remaining_quantity) for order in open_orders},
         "active_items": active_items, "recent_closes": recent_closes,
         "machine_rows": machine_rows, "selected_order": selected_order,
@@ -1281,11 +1286,11 @@ def progress_dashboard(request):
 
 
 def _progress_dashboard_data():
-    orders = ProductionOrder.objects.exclude(
+    orders = ProductionOrder.objects.with_catalog_metadata().exclude(
         status=ProductionOrder.Status.CANCELLED
     ).select_related("part", "part__client", "part__sample_base").annotate(
         completed_quantity=Sum("work_items__closes__quantity")
-    ).order_by("program", "part__client__name", "part__number")[:5000]
+    ).order_by("program", "catalog_client_name", "catalog_number")[:5000]
 
     progress_data = []
     for order in orders:
@@ -1293,7 +1298,7 @@ def _progress_dashboard_data():
         progress_data.append({
             "folio": order.folio,
             "week": order.program or "Sin semana",
-            "client": order.part.client.name if order.part.client else "Sin cliente",
+            "client": order.catalog_part.client.name if order.catalog_part.client else "Sin cliente",
             "part": order.part_display,
             "programmed": float(order.quantity),
             "completed": float(completed),
@@ -1403,7 +1408,8 @@ def _filtered_report_rows(request):
         rows = rows.filter(
             Q(folio__icontains=query) | Q(work_item__order__folio__icontains=query) |
             Q(work_item__order__program__icontains=query) |
-            Q(work_item__order__part__number__icontains=query) |
+            Q(work_item__order_id__in=ProductionOrder.objects.with_catalog_metadata().filter(
+                catalog_number__icontains=query).values('pk')) |
             Q(work_item__machine__code__icontains=query) |
             Q(closed_by__username__icontains=query) | Q(closed_by__first_name__icontains=query) |
             Q(closed_by__last_name__icontains=query)

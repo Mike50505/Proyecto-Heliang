@@ -18,7 +18,7 @@ services:
 
   web:
     build: .
-    image: ${HELIANG_IMAGE:-heliang-app:local}
+    image: ${HELIANG_IMAGE:-proyecto-heliang-web:latest}
     restart: unless-stopped
     ports:
       - "80:8000"
@@ -56,7 +56,7 @@ services:
       start_period: 20s
 
   universe-sync:
-    image: ${HELIANG_IMAGE:-heliang-app:local}
+    image: ${HELIANG_IMAGE:-proyecto-heliang-web:latest}
     restart: unless-stopped
     entrypoint: ["python", "manage.py", "sync_universe_ramos"]
     command: ["--watch", "--interval", "300"]

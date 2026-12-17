@@ -86,5 +86,7 @@ class HeliangDiameterDisplayTests(TestCase):
         self.assertContains(response, "Prioridades por diámetro")
         self.assertContains(response, "Diámetro 3/8")
         self.assertContains(response, "Diámetro 1/2")
-        self.assertContains(response, "2 órdenes", count=2)
+        import re
+        group_counts = re.findall(r'<small class="diameter-section-count">([^<]*)</small>', response.content.decode())
+        self.assertEqual(group_counts, ["2 órdenes", "2 órdenes", "1 orden"])
         self.assertContains(response, "diameter-group-heading", count=3)

@@ -3,7 +3,9 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Cast
+from django.db.models.fields.json import KeyTextTransform
+from django.utils.functional import cached_property
 
 
 class TimeStamped(models.Model):
@@ -102,7 +104,30 @@ class InventoryBucket(TimeStamped):
         ]
 
 
+class ProductionOrderQuerySet(models.QuerySet):
+    @staticmethod
+    def catalog_metadata_expressions(prefix=""):
+        def historical(key, fallback, output):
+            value = models.F(prefix + 'catalog_snapshot')
+            for segment in key.split('__'):
+                value = KeyTextTransform(segment, value)
+            if isinstance(output, models.IntegerField):
+                value = Cast(value, output)
+            return models.Case(models.When(**{prefix + "catalog_snapshot": {}}, then=models.F(prefix + fallback)),
+                               default=value, output_field=output)
+        return dict(
+            catalog_number=historical('number', 'part__number', models.CharField()),
+            catalog_client_id=historical('client__id', 'part__client_id', models.IntegerField()),
+            catalog_client_name=historical('client__name', 'part__client__name', models.CharField()),
+            catalog_diameter=historical('diameter', 'part__diameter', models.CharField()),
+        )
+
+    def with_catalog_metadata(self):
+        return self.annotate(**self.catalog_metadata_expressions())
+
+
 class ProductionOrder(TimeStamped):
+    objects = ProductionOrderQuerySet.as_manager()
     class Status(models.TextChoices):
         OPEN = "OPEN", "Abierta"
         ALLOCATED = "ALLOCATED", "Asignada"
@@ -121,9 +146,25 @@ class ProductionOrder(TimeStamped):
     legacy_id = models.CharField(max_length=80, blank=True, db_index=True)
     is_sample = models.BooleanField("Muestra", default=False,
         help_text="Clasifica la orden como muestra sin cambiar su cantidad.")
+    catalog_snapshot = models.JSONField(default=dict, blank=True, editable=False)
+
+    @cached_property
+    def catalog_part(self):
+        if self.catalog_snapshot:
+            from .order_catalog import part_from_snapshot
+            return part_from_snapshot(self.catalog_snapshot)
+        return self.part
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.catalog_snapshot and UniverseSyncState.objects.filter(pk=1, enabled=True).exists():
+            from .order_catalog import snapshot_for_order
+            self.catalog_snapshot = snapshot_for_order(self.part, is_sample=self.is_sample)
+        super().save(*args, **kwargs)
 
     @property
     def part_display(self):
+        if self.catalog_snapshot:
+            return self.catalog_snapshot.get('display_number', self.catalog_snapshot['number'])
         number = self.part.sample_base.number if self.part.sample_base_id else self.part.number
         if self.is_sample and '(MUESTRAS)' not in number.upper():
             return f'{number} (MUESTRAS)'

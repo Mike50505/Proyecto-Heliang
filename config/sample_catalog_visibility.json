@@ -1,0 +1,281 @@
+{
+  "source": "Heiliang: Part.in_universe_ramos=True; cinco duplicados DAIKIN aprobados por el usuario",
+  "reviewed_on": "2026-10-20",
+  "approved_same_client_duplicates": [
+    {
+      "number": "4P565548-1 (MUESTRAS)",
+      "base_number": "4P565548-1",
+      "client_code": "DAIKIN"
+    },
+    {
+      "number": "4P574005-1 (MUESTRAS)",
+      "base_number": "4P574005-1",
+      "client_code": "DAIKIN"
+    },
+    {
+      "number": "4P793021-1 (MUESTRAS)",
+      "base_number": "4P793021-1",
+      "client_code": "DAIKIN"
+    },
+    {
+      "number": "3P848961-1 (MUESTRAS)",
+      "base_number": "3P848961-1",
+      "client_code": "DAIKIN"
+    },
+    {
+      "number": "3P511822-1 (MUESTRAS)",
+      "base_number": "3P511822-1",
+      "client_code": "DAIKIN"
+    }
+  ],
+  "parts": [
+    {
+      "number": "626121-01 (MUESTRAS)",
+      "base_number": "626121-01"
+    },
+    {
+      "number": "625995-01 (MUESTRAS)",
+      "base_number": "625995-01"
+    },
+    {
+      "number": "615380-01 (MUESTRAS)",
+      "base_number": "615380-01"
+    },
+    {
+      "number": "625922-01 (MUESTRAS)",
+      "base_number": "625922-01"
+    },
+    {
+      "number": "627511-01 (MUESTRAS)",
+      "base_number": "627511-01"
+    },
+    {
+      "number": "626308-01 (MUESTRAS)",
+      "base_number": "626308-01"
+    },
+    {
+      "number": "626467-01 (MUESTRAS)",
+      "base_number": "626467-01"
+    },
+    {
+      "number": "626473-01 (MUESTRAS)",
+      "base_number": "626473-01"
+    },
+    {
+      "number": "627051-01 (MUESTRAS)",
+      "base_number": "627051-01"
+    },
+    {
+      "number": "627186-01 (MUESTRAS)",
+      "base_number": "627186-01"
+    },
+    {
+      "number": "627041-01 (MUESTRAS)",
+      "base_number": "627041-01"
+    },
+    {
+      "number": "625151-01 (MUESTRAS)",
+      "base_number": "625151-01"
+    },
+    {
+      "number": "626794-01 (MUESTRAS)",
+      "base_number": "626794-01"
+    },
+    {
+      "number": "618748-01 (MUESTRAS)",
+      "base_number": "618748-01"
+    },
+    {
+      "number": "626532-01 (MUESTRAS)",
+      "base_number": "626532-01"
+    },
+    {
+      "number": "626391-01 (MUESTRAS)",
+      "base_number": "626391-01"
+    },
+    {
+      "number": "613544-01 (MUESTRAS)",
+      "base_number": "613544-01"
+    },
+    {
+      "number": "627101-01 (MUESTRAS)",
+      "base_number": "627101-01"
+    },
+    {
+      "number": "626469-01 (MUESTRAS)",
+      "base_number": "626469-01"
+    },
+    {
+      "number": "619792-01 (MUESTRAS)",
+      "base_number": "619792-01"
+    },
+    {
+      "number": "625022-01 (MUESTRAS)",
+      "base_number": "625022-01"
+    },
+    {
+      "number": "627046-01 (MUESTRAS)",
+      "base_number": "627046-01"
+    },
+    {
+      "number": "MXLB-112323 (MUESTRAS)",
+      "base_number": "MXLB-112323"
+    },
+    {
+      "number": "626471-01 (MUESTRAS)",
+      "base_number": "626471-01"
+    },
+    {
+      "number": "626472-01 (MUESTRAS)",
+      "base_number": "626472-01"
+    },
+    {
+      "number": "626433-01 (MUESTRAS)",
+      "base_number": "626433-01"
+    },
+    {
+      "number": "627175-01 (MUESTRAS)",
+      "base_number": "627175-01"
+    },
+    {
+      "number": "627021-01 (MUESTRAS)",
+      "base_number": "627021-01"
+    },
+    {
+      "number": "613366-01 (MUESTRAS)",
+      "base_number": "613366-01"
+    },
+    {
+      "number": "613569-01 (MUESTRAS)",
+      "base_number": "613569-01"
+    },
+    {
+      "number": "626310-01 (MUESTRAS)",
+      "base_number": "626310-01"
+    },
+    {
+      "number": "613556-01 (MUESTRAS)",
+      "base_number": "613556-01"
+    },
+    {
+      "number": "613472-01 (MUESTRAS)",
+      "base_number": "613472-01"
+    },
+    {
+      "number": "626470-01 (MUESTRAS)",
+      "base_number": "626470-01"
+    },
+    {
+      "number": "626873-01 (MUESTRAS)",
+      "base_number": "626873-01"
+    },
+    {
+      "number": "626962-01 (MUESTRAS)",
+      "base_number": "626962-01"
+    },
+    {
+      "number": "627106-01 (MUESTRAS)",
+      "base_number": "627106-01"
+    },
+    {
+      "number": "626967-01 (MUESTRAS)",
+      "base_number": "626967-01"
+    },
+    {
+      "number": "624302-01 (MUESTRAS)",
+      "base_number": "624302-01"
+    },
+    {
+      "number": "626978-01 (MUESTRAS)",
+      "base_number": "626978-01"
+    },
+    {
+      "number": "618887-01 (MUESTRAS)",
+      "base_number": "618887-01"
+    },
+    {
+      "number": "626998-01 (MUESTRAS)",
+      "base_number": "626998-01"
+    },
+    {
+      "number": "614166-01 (MUESTRAS)",
+      "base_number": "614166-01"
+    },
+    {
+      "number": "626798-01 (MUESTRAS)",
+      "base_number": "626798-01"
+    },
+    {
+      "number": "626430-01 (MUESTRAS)",
+      "base_number": "626430-01"
+    },
+    {
+      "number": "626581-01 (MUESTRAS)",
+      "base_number": "626581-01"
+    },
+    {
+      "number": "626798-02 (MUESTRAS)",
+      "base_number": "626798-02"
+    },
+    {
+      "number": "626581-04 (MUESTRAS)",
+      "base_number": "626581-04"
+    },
+    {
+      "number": "101777-01 (MUESTRAS)",
+      "base_number": "101777-01"
+    },
+    {
+      "number": "626581-02 (MUESTRAS)",
+      "base_number": "626581-02"
+    },
+    {
+      "number": "613781-01 (MUESTRAS)",
+      "base_number": "613781-01"
+    },
+    {
+      "number": "626798-03 (MUESTRAS)",
+      "base_number": "626798-03"
+    },
+    {
+      "number": "626581-05 (MUESTRAS)",
+      "base_number": "626581-05"
+    },
+    {
+      "number": "606820-03 (MUESTRAS)",
+      "base_number": "606820-03"
+    },
+    {
+      "number": "626432-01 (MUESTRAS)",
+      "base_number": "626432-01"
+    },
+    {
+      "number": "626581-08 (MUESTRAS)",
+      "base_number": "626581-08"
+    },
+    {
+      "number": "626581-11 (MUESTRAS)",
+      "base_number": "626581-11"
+    },
+    {
+      "number": "626434-01 (MUESTRAS)",
+      "base_number": "626434-01"
+    },
+    {
+      "number": "614199-01 (MUESTRAS)",
+      "base_number": "614199-01"
+    },
+    {
+      "number": "626581-06 (MUESTRAS)",
+      "base_number": "626581-06"
+    },
+    {
+      "number": "612822-01 (MUESTRAS)",
+      "base_number": "612822-01"
+    },
+    {
+      "number": "626429-01 (MUESTRAS)",
+      "base_number": "626429-01"
+    }
+  ]
+}

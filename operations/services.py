@@ -107,11 +107,22 @@ def edit_production_order(*, order_id, program, part, quantity, required_date=No
         check_open_order_capacity(quantity=quantity, exclude_order_id=order.pk)
 
     previous_priority = order.priority
+    previous_part_id = order.part_id
     previous_sample = order.is_sample
     if is_sample is not None:
         order.is_sample = bool(is_sample)
     order.program = program.strip()
     order.part = part
+    if order.catalog_snapshot:
+        from .order_catalog import snapshot_for_order
+        if previous_part_id != part.pk:
+            order.catalog_snapshot = snapshot_for_order(part, is_sample=order.is_sample)
+        elif previous_sample != order.is_sample:
+            display = order.catalog_snapshot['number']
+            if order.is_sample and '(MUESTRAS)' not in display.upper():
+                display += ' (MUESTRAS)'
+            order.catalog_snapshot = {**order.catalog_snapshot, 'display_number': display}
+        order.__dict__.pop('catalog_part', None)
     order.quantity = quantity
     order.remaining_quantity = quantity - committed_quantity
     order.required_date = required_date
@@ -292,8 +303,8 @@ def reorder_production_order_within_diameter(*, order, position, scope_ids, user
     if len(selected) != len(scope_ids):
         raise ValidationError("Las prioridades cambiaron. Recarga la página.")
     current = next(item for item in selected if item.pk == order.pk)
-    diameter = diameter_category(current.part.diameter)
-    if any(diameter_category(item.part.diameter) != diameter for item in selected):
+    diameter = diameter_category(current.catalog_part.diameter)
+    if any(diameter_category(item.catalog_part.diameter) != diameter for item in selected):
         raise ValidationError("El grupo contiene órdenes de otro diámetro.")
     selected.sort(key=lambda item: (
         item.priority, item.required_date or date.max, item.created_at, item.pk))
@@ -453,6 +464,13 @@ def release_production(*, work_item, user=None):
     return released
 
 
+def _order_weight_for_close(order, user=None):
+    unit_weight = order.catalog_part.unit_weight_kg
+    # Match the latest Git behavior: use the order's local kg value when present;
+    # a missing weight records 0 kg and never blocks closing production.
+    return unit_weight if unit_weight is not None else Decimal('0')
+
+
 @transaction.atomic
 def close_production(*, work_item, quantity, employee=None, user=None, comment="", when=None):
     when = when or timezone.now()
@@ -463,10 +481,8 @@ def close_production(*, work_item, quantity, employee=None, user=None, comment="
         raise ValidationError("La cantidad debe ser positiva y no superar el saldo en proceso.")
     local_time = timezone.localtime(when).time()
     shift = "Turno A" if SHIFT_A_START <= local_time < SHIFT_B_START else "Turno B"
-    from .universe_api import central_catalog_enabled
-    current_part = (work.order.part.sample_base
-                    if work.order.part.sample_base_id and central_catalog_enabled() else work.order.part)
-    unit_weight = current_part.unit_weight_kg or Decimal("0")
+    # Resumed old work retains its own order's weight, never an alias's new weight.
+    unit_weight = _order_weight_for_close(work.order, user=user)
     close = ProductionClose.objects.create(
         folio=next_folio(ProductionClose, "C", when), work_item=work, quantity=quantity,
         weight_kg=unit_weight * quantity, closed_at=when, shift=shift, comment=comment, closed_by=employee,

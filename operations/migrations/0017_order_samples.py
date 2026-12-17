@@ -27,7 +27,10 @@ def link_legacy_samples(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [('operations', '0016_moduleaccess_reports_delete_closes')]
+    dependencies = [
+        ('operations', '0016_moduleaccess_reports_delete_closes'),
+        ('operations', '0016_preserve_order_catalog'),
+    ]
     operations = [
         migrations.AddField(model_name='part', name='sample_base', field=models.ForeignKey(
             to='operations.part', null=True, blank=True, editable=False,
